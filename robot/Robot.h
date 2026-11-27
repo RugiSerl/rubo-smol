@@ -141,7 +141,6 @@ private:
   // Mission 1: stop a forward movement when the front sensor reads under
   // OBSTACLE_STOP_MM. Reversing stays possible, so the robot can back away.
   void stopAtObstacle() {
-    drive(120, 120, 200);
     if (!front.valid()) return;              // never act on a missing reading
     if (front.distanceMm() >= OBSTACLE_STOP_MM) return;
     if (motors.left() <= 0 && motors.right() <= 0) return;
@@ -152,13 +151,14 @@ private:
   }
 
   void driveSquare() {
-    drive(120, 120, 200);
-    drive(-120, 120, 200);
-    drive(120, 120, 200);
-    drive(-120, 120, 200);
-    drive(120, 120, 200);
-    drive(-120, 120, 200);
-    drive(120, 120, 200);
+    if (nowMs() > old_ms+10000){
+      drive(-120,120,200);
+      old_ms = nowMs();
+    } else {
+      drive(120, 120, 200);
+    }
+    
+    
     return;
   }
 
@@ -195,7 +195,8 @@ private:
 
     // Application de la correction
     float corr = p * 0.4 + i * 0.09 - d * 80;
-    drive(baseSpeed+0.1*corr, baseSpeed-0.1*corr, 200);
+    corr *= -1; // Laisser juste pour la simulation
+    drive(baseSpeed-0.2*corr, baseSpeed+0.2*corr, 200);
 
     old_ms = nowMs();
   }
