@@ -47,7 +47,7 @@ namespace sim {
 #define SIM_MM_S_PER_STEP    2.5    // mm/s per command step: 150 gives 250 mm/s
 #endif
 #ifndef SIM_LEFT_STRENGTH
-#define SIM_LEFT_STRENGTH    0.92   // left side 8% weaker: it drifts left
+#define SIM_LEFT_STRENGTH    1.0   // left side 8% weaker: it drifts left
 #endif
 #ifndef SIM_MOTOR_DELAY_MS
 #define SIM_MOTOR_DELAY_MS   100    // dead time: gear backlash, static friction

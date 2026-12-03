@@ -22,9 +22,21 @@
 
 #define WALL_GAIN_NUM 1
 #define WALL_GAIN_DEN 3
-#define WALL_TARGET_MM 150
+#define WALL_TARGET_MM 200
 
-#define ERR_BUF_SIZE 10
+// PID gains, as used by followWallPID(). #ifndef so that tools/sim.py can
+// override them with -D WALL_KP=..., without editing this file.
+#ifndef WALL_KP
+#define WALL_KP 0.6f
+#endif
+#ifndef WALL_KI
+#define WALL_KI 0.1f
+#endif
+#ifndef WALL_KD
+#define WALL_KD 0.3f
+#endif
+
+#define ERR_BUF_SIZE 1024
 
 /**
  * Robot handles commands, missions, movement deadlines and telemetry.
@@ -172,13 +184,16 @@ private:
     // Calcul de dt
     // float dt = nowMs() - old_ms;
     float dt = 1;
+    float baseSpeed = 120;
 
-    float baseSpeed = 180;
+    if (!side.valid()) {
+      drive(baseSpeed, baseSpeed, 200);
+      return;
+    }
 
     // Calcul de l'écart et stockage dans e[].
-    int ecart = WALL_TARGET_MM - side.distanceMm(); // positif : trop loin du mur
+    int ecart = WALL_TARGET_MM - side.distanceMm(); // positif : trop près du mur
     e[n] = ecart;
-    n = (n+1)%ERR_BUF_SIZE;
     
     // P : Coefficient proportionnel
     int p = e[n];
@@ -186,7 +201,7 @@ private:
     // I : Coefficient intégral
     int i = 0;
     for (int j = 0; j<ERR_BUF_SIZE; j++) {
-      i += e[j] * dt;
+      i += e[j] * dt / ERR_BUF_SIZE * 10;
     }
     
     // D : Coefficient dérivé
@@ -194,10 +209,10 @@ private:
     int d = (e[n] - e[prec]) / dt;
 
     // Application de la correction
-    float corr = p * 0.4 + i * 0.09 - d * 80;
-    corr *= -1; // Laisser juste pour la simulation
-    drive(baseSpeed-0.2*corr, baseSpeed+0.2*corr, 200);
+    float corr = p * WALL_KP + i * WALL_KI + d * WALL_KD;
+    drive(baseSpeed+corr, baseSpeed-corr, 200);
 
+    n = (n+1)%ERR_BUF_SIZE;
     old_ms = nowMs();
   }
 
