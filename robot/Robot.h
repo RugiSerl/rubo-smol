@@ -121,7 +121,7 @@ private:
   static constexpr size_t MAX_LINE = Radio::MAX_LINE;
 
   int      _seq            = -1;
-  int      _mission        = 4;       // 0 = no mission
+  int      _mission        = 2;       // 0 = no mission
   uint32_t _moveDeadline   = 0;
   bool     _hasDeadline    = false;
   uint32_t _telemetryEvery = DEFAULT_TELEMETRY_MS;
@@ -163,14 +163,14 @@ private:
   }
 
   void driveSquare() {
-    if (nowMs() > old_ms+10000){
-      drive(-120,120,200);
-      old_ms = nowMs();
+    int duration = 4000;
+    int t = nowMs()%duration;
+    int turnTime = 1600;
+    if (t < turnTime){
+      drive(120,-120,200);
     } else {
-      drive(120, 120, 200);
+      drive(120,120,200);
     }
-    
-    
     return;
   }
 
