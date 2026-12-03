@@ -272,7 +272,21 @@ function serve(options) {
         json(response, 200, { ok: true });
       });
     } else if (post && url.pathname === '/sim/place' && options.firmware) {
-      robot.send('place');
+      const x = url.searchParams.get('x');
+      const y = url.searchParams.get('y');
+      const heading = url.searchParams.get('heading');
+      if (x === null || y === null) {
+        robot.send('place');
+      } else {
+        const px = Number(x), py = Number(y);
+        const deg = heading === null ? null : Number(heading);
+        if (!Number.isFinite(px) || !Number.isFinite(py) ||
+            (deg !== null && !Number.isFinite(deg))) {
+          json(response, 400, { ok: false, message: 'expected x, y and heading in mm and degrees' });
+          return;
+        }
+        robot.send(`place ${px} ${py}${deg === null ? '' : ' ' + deg}`);
+      }
       json(response, 200, { ok: true });
     } else if (post && url.pathname === '/sim/obstacle' && options.firmware) {
       robot.send(`obstacle ${url.searchParams.get('present') === '1' ? 1 : 0}`);

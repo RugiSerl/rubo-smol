@@ -18,6 +18,7 @@
 //     obstacle size MM        resize the obstacle
 //     unplug front|side 0|1   plug a sensor back in, or pull it out
 //     place                   put the robot back where it started
+//     place X Y [DEG]         put the robot down at (X, Y), facing DEG
 //
 // and writes to file descriptor 3: the scene once, then the robot's pose
 // every 50 ms and every line the robot sends. What Robot.h prints goes to
@@ -145,8 +146,13 @@ static void obey(const std::string& line) {
     sim::frontUnplugged = line[13] == '1';
   } else if (line.rfind("unplug side ", 0) == 0) {
     sim::sideUnplugged = line[12] == '1';
-  } else if (line == "place") {
-    sim::putBack();
+  } else if (line.rfind("place", 0) == 0 && (line.size() == 5 || line[5] == ' ')) {
+    double px, py, deg;
+    int found = std::sscanf(line.c_str() + 5, "%lf %lf %lf", &px, &py, &deg);
+    if (found >= 2)
+      sim::placeAt(px, py, found >= 3 ? deg : sim::heading * 180 / M_PI);
+    else
+      sim::putBack();
   }
 }
 

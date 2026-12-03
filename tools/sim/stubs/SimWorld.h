@@ -551,6 +551,24 @@ inline void putBack() {
   leftSpeed = rightSpeed = 0;
 }
 
+// Picks the robot up and puts it down at (px, py), facing headingDeg. Leaves
+// it where it was if the body would overlap a wall. Used by the live view to
+// drag the robot around. Returns false when the place was refused.
+inline bool placeAt(double px, double py, double headingDeg) {
+  double wasX = x, wasY = y, wasHeading = heading;
+  x = px;
+  y = py;
+  heading = std::remainder(headingDeg * M_PI / 180, 2 * M_PI);
+  if (hitSomething()) {
+    x = wasX;
+    y = wasY;
+    heading = wasHeading;
+    return false;
+  }
+  leftSpeed = rightSpeed = 0;
+  return true;
+}
+
 // ---- End of a run ------------------------------------------------------
 
 inline void finish(const char* why) {

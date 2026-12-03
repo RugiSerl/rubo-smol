@@ -188,6 +188,8 @@ La vue `/sim` montre le robot, son chemin, et le cône de chaque capteur jusqu'�
 
 Les flèches du clavier pilotent aussi le robot, comme les boutons de la page : ▲ avance, ▼ recule, ◀ tourne à gauche et ▶ tourne à droite tant que la touche reste enfoncée ; relâcher arrête. La vitesse est celle du curseur « vitesse » de la page. Les flèches sont ignorées quand le curseur est dans un champ de la page.
 
+Le robot se déplace aussi à la souris, ou au doigt : le saisir dans la vue et le déposer où l'on veut. Il garde son orientation, et refuse d'être lâché dans un mur ou sur l'obstacle. « Replacer le robot » le ramène toujours à son point de départ, pas au dernier endroit déposé.
+
 La ligne du dessous donne l'état de la liaison, les commandes des roues, les deux mesures, la position du centre du robot (en mm) et le temps écoulé depuis le démarrage.
 
 | Option              | Effet                                                                                          |

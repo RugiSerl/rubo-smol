@@ -22,7 +22,7 @@
 
 #define WALL_GAIN_NUM 1
 #define WALL_GAIN_DEN 3
-#define WALL_TARGET_MM 200
+#define WALL_TARGET_MM 150
 
 #define ERR_BUF_SIZE 10
 
@@ -195,7 +195,6 @@ private:
 
     // Application de la correction
     float corr = p * 0.4 + i * 0.09 - d * 80;
-    // corr *= -1; // Laisser juste pour la simulation
     drive(baseSpeed+0.1*corr, baseSpeed-0.1*corr, 200);
 
     old_ms = nowMs();

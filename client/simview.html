@@ -29,7 +29,7 @@
   iframe { width: 400px; flex: none; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .room { position: relative; flex: 1; min-height: 260px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
   .notice { position: absolute; left: 12px; top: 10px; right: 12px; color: var(--bad); font-weight: 600; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
   button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
@@ -70,7 +70,7 @@
       <label><input type="checkbox" id="side"> capteur latéral débranché</label>
     </div>
     <div class="readout" id="readout"></div>
-    <div class="readout">Flèches du clavier : ▲ avancer, ▼ reculer, ◀ tourner à gauche,
+    <div class="readout">Glisser le robot à la souris pour le déplacer. Flèches du clavier : ▲ avancer, ▼ reculer, ◀ tourner à gauche,
       ▶ tourner à droite. Maintenir pour rouler, relâcher pour arrêter.</div>
     <pre id="message"></pre>
   </main>
@@ -85,6 +85,8 @@ let trail = [];              // where the robot has been, as [x, y]
 let version = -1;
 let geometry = -1;           // changes when the walls do
 let view = null;             // how the room fits the canvas
+let mapping = null;          // the last mapping from mm to pixels
+let drag = null;             // the robot being dragged, with its grab offset
 
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
@@ -133,15 +135,20 @@ function draw() {
   if (!state || !state.firmware || !state.world || !state.world.scene || !state.pose) return;
 
   const world = state.world, pose = state.pose, robot = world.robot;
-  // Millimetres to pixels, the same both ways.
+  // Millimetres to pixels, the same both ways. While the robot is dragged,
+  // the follow view keeps still: otherwise the room would move under the
+  // pointer and the robot would never leave the middle.
   let cx, cy, k;
   if (view.follow) {
-    k = Math.min(w / 4000, h / 3000);
-    cx = pose.x; cy = pose.y;
+    const still = drag && drag.view;
+    k = still ? still.k : Math.min(w / 4000, h / 3000);
+    cx = still ? still.cx : pose.x;
+    cy = still ? still.cy : pose.y;
   } else {
     k = Math.min(w / (view.x1 - view.x0), h / (view.y1 - view.y0));
     cx = (view.x0 + view.x1) / 2; cy = (view.y0 + view.y1) / 2;
   }
+  mapping = { cx, cy, k, w, h };
   const X = (x) => w / 2 + (x - cx) * k;
   const Y = (y) => h / 2 - (y - cy) * k;
 
@@ -211,6 +218,134 @@ function draw() {
   g.stroke();
   g.restore();
 }
+
+// ---- Dragging the robot with the mouse or a finger ---------------------
+
+// Where a pointer event falls, in the room's millimetres.
+function worldAt(event) {
+  const box = canvas.getBoundingClientRect();
+  return {
+    x: mapping.cx + (event.clientX - box.left - mapping.w / 2) / mapping.k,
+    y: mapping.cy - (event.clientY - box.top - mapping.h / 2) / mapping.k,
+  };
+}
+
+// Is the pointer over the robot? A margin of a few pixels makes the small
+// robot easier to catch.
+function onRobot(event) {
+  if (!mapping || !state || !state.pose || !state.world) return false;
+  const p = worldAt(event);
+  const a = state.pose.heading * Math.PI / 180;
+  const dx = p.x - state.pose.x, dy = p.y - state.pose.y;
+  const u = dx * Math.cos(a) + dy * Math.sin(a);
+  const v = -dx * Math.sin(a) + dy * Math.cos(a);
+  const margin = 10 / mapping.k;
+  return Math.abs(u) <= state.world.robot.half_length + margin &&
+         Math.abs(v) <= state.world.robot.half_width + margin;
+}
+
+// Would the body, placed at (x, y) with its current heading, touch a wall?
+// Same clipping as crossesBody() in tools/sim/stubs/SimWorld.h.
+function robotFits(x, y) {
+  const pose = state.pose, robot = state.world.robot;
+  const a = pose.heading * Math.PI / 180;
+  const c = Math.cos(a), s = Math.sin(a);
+  const L = robot.half_length, W = robot.half_width;
+  const crosses = (ax, ay, bx, by) => {
+    const au = (ax - x) * c + (ay - y) * s, av = -(ax - x) * s + (ay - y) * c;
+    const bu = (bx - x) * c + (by - y) * s, bv = -(bx - x) * s + (by - y) * c;
+    let t0 = 0, t1 = 1;
+    const clip = (p, q) => {
+      if (p === 0) return q >= 0;
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+      return true;
+    };
+    const du = bu - au, dv = bv - av;
+    return clip(du, L - au) && clip(-du, L + au) &&
+           clip(dv, W - av) && clip(-dv, W + av) && t0 <= t1;
+  };
+  for (const [ax, ay, bx, by, obstacle] of pieces(state.world.walls)) {
+    if (obstacle && !pose.obstacle) continue;
+    if (crosses(ax, ay, bx, by)) return false;
+  }
+  return true;
+}
+
+// Send the robot's new place, at most every 33 ms; the pointer can move
+// faster than the robot needs to.
+const MOVE_INTERVAL_MS = 33;
+let pendingMove = null, moveTimer = null, lastSentAt = 0, lastSent = null;
+
+function flushMove() {
+  moveTimer = null;
+  if (!pendingMove) return;
+  const { x, y } = pendingMove;
+  pendingMove = null;
+  lastSentAt = performance.now();
+  lastSent = { x, y };
+  fetch(`/sim/place?x=${x}&y=${y}`, { method: 'POST' }).catch(() => {});
+}
+
+function queueMove(x, y) {
+  const px = Math.round(x * 10) / 10, py = Math.round(y * 10) / 10;
+  if ((pendingMove && pendingMove.x === px && pendingMove.y === py) ||
+      (lastSent && lastSent.x === px && lastSent.y === py)) return;
+  pendingMove = { x: px, y: py };
+  const wait = MOVE_INTERVAL_MS - (performance.now() - lastSentAt);
+  if (wait <= 0) flushMove();
+  else if (!moveTimer) moveTimer = setTimeout(flushMove, wait);
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (!onRobot(event)) return;
+  event.preventDefault();
+  const p = worldAt(event);
+  drag = {
+    pointerId: event.pointerId,
+    dx: state.pose.x - p.x,      // where the robot was grabbed
+    dy: state.pose.y - p.y,
+    view: { cx: mapping.cx, cy: mapping.cy, k: mapping.k },
+  };
+  trail = [];                    // no straight line from the old place
+  canvas.setPointerCapture(event.pointerId);
+  canvas.style.cursor = 'grabbing';
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!drag) {
+    canvas.style.cursor = onRobot(event) ? 'grab' : '';
+    return;
+  }
+  if (event.pointerId !== drag.pointerId) return;
+  event.preventDefault();
+  const p = worldAt(event);
+  const x = p.x + drag.dx, y = p.y + drag.dy;
+  if (robotFits(x, y)) queueMove(x, y);
+});
+
+function endDrag(event) {
+  if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+  if (event && event.type === 'pointerup') {
+    const p = worldAt(event);
+    const x = p.x + drag.dx, y = p.y + drag.dy;
+    if (robotFits(x, y)) queueMove(x, y);
+  }
+  clearTimeout(moveTimer);
+  moveTimer = null;
+  flushMove();
+  if (event && canvas.hasPointerCapture(event.pointerId)) {
+    canvas.releasePointerCapture(event.pointerId);
+  }
+  drag = null;
+  canvas.style.cursor = '';
+}
+
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerleave', () => { if (!drag) canvas.style.cursor = ''; });
 
 function mm(ok, value) { return ok ? `${value} mm` : '—'; }
 
