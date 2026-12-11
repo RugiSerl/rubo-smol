@@ -210,6 +210,10 @@ private:
 
     // Application de la correction
     float corr = p * WALL_KP + i * WALL_KI + d * WALL_KD;
+
+    if (corr > 50 ) corr =  50;
+    if (corr < -50) corr = -50;
+
     drive(baseSpeed+corr, baseSpeed-corr, 200);
 
     n = (n+1)%ERR_BUF_SIZE;
